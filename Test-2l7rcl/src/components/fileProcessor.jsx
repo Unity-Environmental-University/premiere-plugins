@@ -1,7 +1,7 @@
 import React from 'react';
 import "./fileProcessor.css"
 import { FileAddIcon } from './fileAdd';
-import { processSrt } from '../utils/processSrt';
+import { processSrt, transcriptNames } from '../utils/processSrt';
 import { resolveDefaultOutputFolder, chooseAndStoreDefaultOutputFolder } from '../utils/settings';
 
 const fsProvider = require('uxp').storage.localFileSystem;
@@ -34,18 +34,19 @@ export const FileProcessor = ({ onBatchComplete }) => {
       let successCount = 0;
       let errorCount = 0;
 
-      if (outputFolder && typeof outputFolder.createFile === 'function') {
+      const saveToFolder = outputFolder && typeof outputFolder.createFile === 'function';
+      const existing = saveToFolder && typeof outputFolder.getEntries === 'function'
+        ? await outputFolder.getEntries() : [];
+      const targetNames = transcriptNames(files, existing);
+      if (saveToFolder) {
         // process and save concurrently into the chosen/default folder
         await Promise.all(
-          files.map(async (file) => {
+          files.map(async (file, index) => {
             try {
-              const fileNameBase = file.name
-                .replace(/\.srt$/i, '')
-                .replace(/\.mp4$/i, '');
               const content = await file.read();
               const cleanedText = processSrt(content);
-              const targetName = `${fileNameBase}.txt`;
-              const txtFile = await outputFolder.createFile(targetName, { overwrite: true });
+              const targetName = targetNames[index];
+              const txtFile = await outputFolder.createFile(targetName, { overwrite: false });
               await txtFile.write(cleanedText);
               console.log('Saved to folder:', targetName);
               successCount += 1;
@@ -57,14 +58,11 @@ export const FileProcessor = ({ onBatchComplete }) => {
         );
       } else {
         // fallback: prompt save location per file
-        for (const file of files) {
+        for (const [index, file] of files.entries()) {
           try {
-            const fileNameBase = file.name
-              .replace(/\.srt$/i, '')
-              .replace(/\.mp4$/i, '');
             const content = await file.read();
             const cleanedText = processSrt(content);
-            const targetName = `${fileNameBase}.txt`;
+            const targetName = targetNames[index];
             const txtFile = await fsProvider.getFileForSaving(targetName);
             if (!txtFile) {
               console.log('No location selected to save the file');

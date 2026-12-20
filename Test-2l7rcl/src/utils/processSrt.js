@@ -1,17 +1,24 @@
-export function processSrt(srtText) {
-    // normalize Windows line endings to Unix style.
-    const normalizedText = srtText.replace(/\r\n/g, "\n");
+const timecode = /^\s*\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->/;
 
-    // process the normalized text:
-    return normalizedText
-        .split("\n")
-        .filter(line => {
-            // filter out sequence numbers:
-            if (/^\d+$/.test(line)) return false;
-            // filter out timecode lines:
-            if (/^\d{2}:\d{2}:\d{2}[,\.]\d{3}\s*-->/i.test(line)) return false;
-            return line.trim() !== "";
-        })
-        .join("\n")
-        .trim();
+export function processSrt(srtText) {
+    const lines = srtText.replace(/^\uFEFF/, "").split(/\r\n?|\n/);
+    return lines.filter((line, index) => {
+        if (!line.trim() || timecode.test(line)) return false;
+        // A number in the cue text can be the entire subtitle.
+        const sequenceNumber = /^\d+$/.test(line.trim()) && timecode.test(lines[index + 1] || "");
+        return !sequenceNumber;
+    }).join("\n").trim();
+}
+
+export function transcriptNames(files, entries = []) {
+    const taken = new Set(entries.map(entry => entry.name.toLowerCase()));
+    return files.map(file => {
+        const base = file.name.replace(/\.srt$/i, "").replace(/\.mp4$/i, "");
+        let name = `${base}.txt`;
+        for (let suffix = 2; taken.has(name.toLowerCase()); suffix += 1) {
+            name = `${base} (${suffix}).txt`;
+        }
+        taken.add(name.toLowerCase());
+        return name;
+    });
 }
